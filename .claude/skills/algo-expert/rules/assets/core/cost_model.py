@@ -117,15 +117,20 @@ def cost_summary(block, turnover):
     statutory = turnover * block.fees
     slip      = turnover * block.slippage
     brokerage = block.fixed_fees
+    # turnover is one side, so both legs pay statutory + slippage, and brokerage
+    # is charged once per order (two orders in a round trip).
+    charges   = statutory * 2 + brokerage * 2
     return {
         "label": block.label,
         "turnover": turnover,
         "statutory_per_side": statutory,
         "slippage_per_side": slip,
         "brokerage_per_order": brokerage,
-        # turnover is one side, so both legs pay statutory + slippage, and
-        # brokerage is charged once per order (two orders in a round trip).
-        "round_trip": (statutory + slip) * 2 + brokerage * 2,
+        # charges only: what the broker and the government actually bill you.
+        "charges_round_trip": charges,
+        # all-in: charges plus assumed slippage, which is what a strategy's edge
+        # has to clear. Compare your average win against this one.
+        "round_trip": charges + slip * 2,
     }
 
 
@@ -140,7 +145,8 @@ def format_cost_report(block, turnover):
         f"    statutory  = Rs {s['statutory_per_side']:,.2f} (per side)\n"
         f"    slippage   = Rs {s['slippage_per_side']:,.2f} (per side)\n"
         f"    brokerage  = Rs {s['brokerage_per_order']:,.2f} (per order)\n"
-        f"    round-trip = Rs {s['round_trip']:,.2f}"
+        f"    charges    = Rs {s['charges_round_trip']:,.2f} (round trip, no slippage)\n"
+        f"    round-trip = Rs {s['round_trip']:,.2f} (all-in, incl. slippage)"
     )
 
 

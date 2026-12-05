@@ -66,10 +66,14 @@ Asked at strategy creation. Default is `openalgo.ta` (Numba-JIT, 100+ indicators
 
 | Segment | `fees` | `fixed_fees` | `slippage` |
 |---------|--------|--------------|------------|
-| Intraday Equity (MIS) | 0.0225% | Rs 20 | 5 bps |
-| Delivery Equity (CNC) | 0.111% | Rs 20 | 3 bps |
-| F&O Futures (NRML) | 0.018% | Rs 20 | 2 bps |
-| F&O Options (NRML) | 0.098% | Rs 20 | 10 bps |
+| Intraday Equity (MIS) | 0.017723% | Rs 23.60 | 5 bps |
+| Delivery Equity (CNC) | 0.111223% | Rs 0 | 3 bps |
+| F&O Futures (NRML) | 0.013259% | Rs 23.60 | 2 bps |
+| F&O Options (NRML) | 0.093525% | Rs 23.60 | 10 bps |
+
+`fees` carries the statutory percentages only, so it does not vary with position
+size. `fixed_fees` carries brokerage plus the 18% GST on it (Rs 20 x 1.18).
+Delivery is Rs 0 because discount brokers charge nothing for it.
 
 Backtest applies these via VectorBT `fees`, `fixed_fees`, `slippage` parameters. Live mode optionally uses LIMIT-with-offset to control slippage and tracks measured slippage per fill, with end-of-session drift report.
 
