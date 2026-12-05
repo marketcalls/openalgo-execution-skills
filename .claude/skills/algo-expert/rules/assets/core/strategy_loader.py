@@ -133,7 +133,14 @@ def run_one_backtest(mod, df, params=None, override_close=None, override_open=No
     else:
         price = df["open"].shift(-1) if "open" in df.columns else close.shift(-1)
 
-    costs = cost_lookup(getattr(mod, "PRODUCT", "MIS"), getattr(mod, "EXCHANGE", "NSE"))
+    # A strategy may declare its own COSTS, and the options templates do:
+    # PRODUCT and EXCHANGE alone cannot tell a future from an option, so
+    # short_straddle and iron_condor set COSTS = OPT_NRML explicitly. Honour
+    # that, or fall back to the product/exchange table. Recomputing here
+    # unconditionally billed options at futures rates, ~7x too cheap.
+    costs = getattr(mod, "COSTS", None)
+    if costs is None:
+        costs = cost_lookup(getattr(mod, "PRODUCT", "MIS"), getattr(mod, "EXCHANGE", "NSE"))
     risk = mod.RISK
     size_pct = fixed_fractional_size(
         getattr(mod, "RISK_PER_TRADE", 0.005),
