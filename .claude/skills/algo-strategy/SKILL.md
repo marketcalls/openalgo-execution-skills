@@ -85,10 +85,20 @@ For options templates (`short-straddle`, `iron-condor`), use `/algo-options` ins
 ## Costs
 
 The file's `COSTS = cost_lookup(PRODUCT, EXCHANGE)` auto-resolves:
-- MIS + NSE → 0.0225% + Rs 20 + 5 bps slippage
-- CNC + NSE → 0.111% + Rs 20 + 3 bps slippage
-- NRML + NFO → 0.018% + Rs 20 + 2 bps slippage (futures)
-- NRML + NFO with options → 0.098% + Rs 20 + 10 bps slippage
+- MIS + NSE → 0.017723% + Rs 23.60 + 5 bps slippage
+- CNC + NSE → 0.111223% + Rs 0 + 3 bps slippage
+- NRML + NFO → 0.013259% + Rs 23.60 + 2 bps slippage (futures)
+
+The percentage is statutory charges only; the rupee figure is brokerage plus the 18% GST on it.
+
+**Options are not auto-resolved.** `cost_lookup("NRML", "NFO")` returns the *futures* block — PRODUCT and EXCHANGE alone cannot tell a future from an option. An options strategy has to say so, either by importing the block directly, the way `short-straddle` and `iron-condor` do:
+
+```python
+from core.cost_model import OPT_NRML
+COSTS = OPT_NRML        # 0.093525% + Rs 23.60 + 10 bps slippage
+```
+
+or by passing the third argument, `cost_lookup("NRML", "NFO", "OPT")`. Billing an options strategy at futures rates understates its charges by about 7x.
 
 If the user wants different broker rates, point them to `algo-expert/rules/transaction-costs.md` to override the constants.
 

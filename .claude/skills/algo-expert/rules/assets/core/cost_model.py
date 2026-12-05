@@ -18,9 +18,16 @@ from dataclasses import dataclass
 # ---------------------------------------------------------------------------
 # Segment fee table (Indian Market Standard)
 #
-# Derived from STT + exchange transaction + GST + SEBI + stamp duty across a
-# Rs 10L turnover. Brokerage is conservative Rs 20 per order across the board.
-# Adjust to your actual broker rates if needed.
+# `fees` carries the statutory charges only: STT, exchange transaction, SEBI
+# turnover, stamp duty, and the GST on the exchange charge. All are percentages,
+# so these constants are independent of position size.
+#
+# `fixed_fees` carries brokerage, which is flat per order, plus the 18% GST that
+# applies to it: Rs 20 x 1.18 = Rs 23.60.
+#
+# Keeping the split matters. Brokerage folded into `fees` is only correct at the
+# single turnover it was computed for, and is then charged a second time by
+# `fixed_fees`. Adjust to your actual broker rates if needed.
 # ---------------------------------------------------------------------------
 
 @dataclass(frozen=True)
@@ -31,36 +38,36 @@ class CostBlock:
     label: str
 
 INTRADAY_EQ = CostBlock(
-    fees=0.000225,       # 0.0225% per side (statutory only, MIS pays no STT on buy)
-    fixed_fees=20.0,     # Rs 20 brokerage per order
+    fees=0.00017723,     # 0.017723% per side (statutory only; MIS pays STT on sell leg only)
+    fixed_fees=23.60,    # Rs 20 brokerage + 18% GST, per order
     slippage=0.0005,     # 5 bps - liquid intraday equity
     label="Intraday Equity (MIS)",
 )
 
 DELIVERY_EQ = CostBlock(
-    fees=0.00111,        # 0.111% per side (STT 0.1% on both + statutory)
-    fixed_fees=20.0,     # Conservative; many brokers offer free delivery
+    fees=0.00111223,     # 0.111223% per side (STT 0.1% on both legs + statutory)
+    fixed_fees=0.0,      # most discount brokers charge nothing for delivery
     slippage=0.0003,     # 3 bps - daily-bar delivery, less time-sensitive
     label="Delivery Equity (CNC)",
 )
 
 FUT_NRML = CostBlock(
-    fees=0.00018,        # 0.018% per side (STT 0.02% sell side + statutory)
-    fixed_fees=20.0,
+    fees=0.00013259,     # 0.013259% per side (STT 0.02% sell side + statutory)
+    fixed_fees=23.60,    # Rs 20 brokerage + 18% GST, per order
     slippage=0.0002,     # 2 bps - very liquid index futures
     label="F&O Futures (NRML)",
 )
 
 OPT_NRML = CostBlock(
-    fees=0.00098,        # 0.098% per side (STT 0.1% sell side + statutory)
-    fixed_fees=20.0,
+    fees=0.00093525,     # 0.093525% per side on PREMIUM (STT 0.1% sell side + statutory)
+    fixed_fees=23.60,    # Rs 20 brokerage + 18% GST, per order
     slippage=0.0010,     # 10 bps - wider option spreads
     label="F&O Options (NRML)",
 )
 
 ILLIQUID_FALLBACK = CostBlock(
-    fees=0.00111,
-    fixed_fees=20.0,
+    fees=0.00111223,
+    fixed_fees=23.60,
     slippage=0.0030,     # 30 bps - thin names
     label="Illiquid (manual override)",
 )
@@ -110,13 +117,20 @@ def cost_summary(block, turnover):
     statutory = turnover * block.fees
     slip      = turnover * block.slippage
     brokerage = block.fixed_fees
+    # turnover is one side, so both legs pay statutory + slippage, and brokerage
+    # is charged once per order (two orders in a round trip).
+    charges   = statutory * 2 + brokerage * 2
     return {
         "label": block.label,
         "turnover": turnover,
         "statutory_per_side": statutory,
         "slippage_per_side": slip,
         "brokerage_per_order": brokerage,
-        "round_trip": (statutory + slip) * 2 + brokerage * 2,
+        # charges only: what the broker and the government actually bill you.
+        "charges_round_trip": charges,
+        # all-in: charges plus assumed slippage, which is what a strategy's edge
+        # has to clear. Compare your average win against this one.
+        "round_trip": charges + slip * 2,
     }
 
 
@@ -125,13 +139,14 @@ def format_cost_report(block, turnover):
     return (
         f"=== Cost Model: {s['label']} ===\n"
         f"  Statutory + Exchange:  {block.fees*100:.4f}% per side\n"
-        f"  Brokerage:             Rs {block.fixed_fees:.0f} per order\n"
+        f"  Brokerage:             Rs {block.fixed_fees:.2f} per order\n"
         f"  Slippage:              {block.slippage*100:.4f}% per side\n"
         f"  On Rs {s['turnover']:,.0f} turnover:\n"
         f"    statutory  = Rs {s['statutory_per_side']:,.2f} (per side)\n"
         f"    slippage   = Rs {s['slippage_per_side']:,.2f} (per side)\n"
-        f"    brokerage  = Rs {s['brokerage_per_order']:,.0f} (per order)\n"
-        f"    round-trip = Rs {s['round_trip']:,.2f}"
+        f"    brokerage  = Rs {s['brokerage_per_order']:,.2f} (per order)\n"
+        f"    charges    = Rs {s['charges_round_trip']:,.2f} (round trip, no slippage)\n"
+        f"    round-trip = Rs {s['round_trip']:,.2f} (all-in, incl. slippage)"
     )
 
 

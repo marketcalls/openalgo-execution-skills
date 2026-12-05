@@ -11,14 +11,22 @@ The cost model matches the conventions in `vectorbt-backtesting-skills/indian-ma
 
 | Segment | `fees` | `fixed_fees` | `slippage` |
 |---|---|---|---|
-| Intraday Equity (MIS) | 0.000225 | Rs 20 | 0.0005 |
-| Delivery Equity (CNC) | 0.00111 | Rs 20 | 0.0003 |
-| F&O Futures (NRML) | 0.00018 | Rs 20 | 0.0002 |
-| F&O Options (NRML) | 0.00098 | Rs 20 | 0.0010 |
+| Intraday Equity (MIS) | 0.00017723 | Rs 23.60 | 0.0005 |
+| Delivery Equity (CNC) | 0.00111223 | Rs 0 | 0.0003 |
+| F&O Futures (NRML) | 0.00013259 | Rs 23.60 | 0.0002 |
+| F&O Options (NRML) | 0.00093525 | Rs 23.60 | 0.0010 |
 
 `fees` = decimal applied to turnover per side. `fixed_fees` = Rs per order (brokerage). `slippage` = decimal added by VectorBT and tracked live.
 
-These derive from STT + exchange transaction + GST + SEBI + stamp duty across a Rs 10L turnover, plus a conservative Rs 20 brokerage estimate. **Override these constants** for your specific broker if you have lower brokerage.
+`fees` carries the **statutory charges only** — STT, exchange transaction, SEBI turnover, stamp duty, and the GST on the exchange charge. Every one is a percentage, so these constants are **independent of position size**.
+
+`fixed_fees` carries **brokerage** plus the 18% GST that applies to it: Rs 20 x 1.18 = Rs 23.60 per order. Delivery is Rs 0 because discount brokers charge nothing for it.
+
+Keep the two separate. Brokerage folded into `fees` is only correct at the single turnover it was computed for, and is then billed a second time by `fixed_fees`.
+
+Equity brokerage is `min(Rs 20, 0.03%)`, so the Rs 20 cap binds only above Rs 66,667 per order. Below that the flat `fixed_fees` overstates it; use `fees=0.00053123, fixed_fees=0` instead. F&O brokerage is flat Rs 20 with no taper, so `fixed_fees` is correct there at every size.
+
+**Override these constants** for your specific broker if you have lower brokerage.
 
 ## Auto-resolution by product + exchange
 
@@ -86,8 +94,8 @@ Edit `core/cost_model.py` or override per-strategy:
 from core.cost_model import CostBlock
 
 CUSTOM_COSTS = CostBlock(
-    fees=0.00018,           # 0.018% statutory
-    fixed_fees=10.0,        # Rs 10/order (cheaper broker)
+    fees=0.00013259,        # 0.013259% statutory (F&O futures)
+    fixed_fees=11.80,       # Rs 10/order + 18% GST (cheaper broker)
     slippage=0.0002,        # 2 bps
     label="My broker - F&O",
 )
@@ -102,15 +110,18 @@ Backtest mode prints this at the start so the user sees what's assumed:
 
 ```
 === Cost Model: F&O Futures (NRML) ===
-  Statutory + Exchange:  0.0180% per side
-  Brokerage:             Rs 20 per order
+  Statutory + Exchange:  0.0133% per side
+  Brokerage:             Rs 23.60 per order
   Slippage:              0.0200% per side
   On Rs 1,000,000 turnover:
-    statutory  = Rs 180.00 (per side)
+    statutory  = Rs 132.59 (per side)
     slippage   = Rs 200.00 (per side)
-    brokerage  = Rs 20 (per order)
-    round-trip = Rs 800.00
+    brokerage  = Rs 23.60 (per order)
+    charges    = Rs 312.38 (round trip, no slippage)
+    round-trip = Rs 712.38 (all-in, incl. slippage)
 ```
+
+`charges` is what the broker and the government bill you. `round-trip` adds the assumed slippage on both legs, and is the number your edge has to clear.
 
 Use this to sanity-check that your strategy's edge is larger than its costs. If your average win is 0.5% and round-trip is 0.4%, the edge is razor-thin.
 
